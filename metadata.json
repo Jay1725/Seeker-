@@ -1,0 +1,6 @@
+{
+  "name": "Seeker",
+  "description": "AI-powered CV and Resume Builder — Your Career. Your Next Opportunity.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

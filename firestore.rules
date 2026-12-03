@@ -1,0 +1,360 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidTemplateId(templateId) {
+      return templateId in [
+        'classic-professional',
+        'modern-corporate',
+        'minimalist',
+        'creative-professional',
+        'academic-cv',
+        'technical-resume',
+        'executive',
+        'graduate-resume'
+      ];
+    }
+
+    function isValidRetention(days) {
+      return days in ['90', '365', 'until_deleted'];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'autosaveEnabled',
+          'emailNotifications',
+          'allowAiImprovementHints',
+          'dataRetentionDays',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'autosaveEnabled',
+          'emailNotifications',
+          'allowAiImprovementHints',
+          'dataRetentionDays',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.autosaveEnabled is bool
+        && data.emailNotifications is bool
+        && data.allowAiImprovementHints is bool
+        && isValidRetention(data.dataRetentionDays)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResume(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'templateId',
+          'status',
+          'data',
+          'design',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'templateId',
+          'status',
+          'data',
+          'design',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && isValidTemplateId(data.templateId)
+        && data.status in ['draft', 'ready']
+        && data.data is map
+        && data.design is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'kind',
+          'title',
+          'status',
+          'messageCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'kind',
+          'title',
+          'status',
+          'messageCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.kind in ['resume_builder', 'career_assistant']
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.status in ['in_progress', 'completed']
+        && data.messageCount is int
+        && data.messageCount >= 0
+        && data.messageCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversationMessage(data) {
+      return data.keys().hasAll(['ownerId', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'content', 'attachmentName', 'createdAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.role in ['user', 'assistant']
+        && data.content is string
+        && data.content.size() >= 1
+        && data.content.size() <= 16000
+        && (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 200))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJobAnalysis(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'resumeId',
+          'jobTitle',
+          'jobDescription',
+          'summary',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'resumeId',
+          'jobTitle',
+          'jobDescription',
+          'summary',
+          'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.resumeId)
+        && data.jobTitle is string
+        && data.jobTitle.size() >= 1
+        && data.jobTitle.size() <= 140
+        && data.jobDescription is string
+        && data.jobDescription.size() >= 1
+        && data.jobDescription.size() <= 20000
+        && data.summary is string
+        && data.summary.size() >= 1
+        && data.summary.size() <= 16000
+        && data.createdAt is timestamp;
+    }
+
+    // User preferences (non-PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'autosaveEnabled',
+          'emailNotifications',
+          'allowAiImprovementHints',
+          'dataRetentionDays',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Isolated private PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
+    }
+
+    // Owner-scoped Resumes
+    match /resumes/{resumeId} {
+      allow get: if isValidId(resumeId)
+        && isVerified()
+        && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(resumeId)
+        && isVerified()
+        && isValidResume(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(resumeId)
+        && isVerified()
+        && isValidResume(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['templateId', 'design', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['data', 'status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'templateId', 'status', 'data', 'design', 'updatedAt'])
+        );
+      allow delete: if isValidId(resumeId)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Owner-scoped AI Conversations
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId)
+        && isVerified()
+        && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(conversationId)
+        && isVerified()
+        && isValidConversation(incoming())
+        && incoming().messageCount == 0
+        && incoming().status == 'in_progress'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(conversationId)
+        && isVerified()
+        && isValidConversation(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'completed'
+        && incoming().ownerId == existing().ownerId
+        && incoming().kind == existing().kind
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messageCount', 'status', 'updatedAt'])
+        );
+      allow delete: if isValidId(conversationId)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      // Subcollection messages protected by Master Gate
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isVerified()
+          && (resource == null || get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid);
+        allow list: if isVerified() && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isVerified()
+          && isValidConversationMessage(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.status != 'completed';
+        allow update: if false;
+        allow delete: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isVerified()
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // Owner-scoped Job Match Analyses
+    match /jobAnalyses/{analysisId} {
+      allow get: if isValidId(analysisId)
+        && isVerified()
+        && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(analysisId)
+        && isVerified()
+        && isValidJobAnalysis(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/resumes/$(incoming().resumeId))
+        && get(/databases/$(database)/documents/resumes/$(incoming().resumeId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(analysisId)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

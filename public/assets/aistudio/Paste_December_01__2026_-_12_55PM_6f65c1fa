@@ -1,0 +1,917 @@
+# SEEKER
+## Master Product Blueprint and Development Instructions for Google AI Studio
+
+### 1. PROJECT OVERVIEW
+
+Build a complete, production-oriented, responsive AI-powered CV and Resume Builder web application called **Seeker**.
+
+Seeker is designed to help people create professional, well-structured, visually appealing CVs and resumes using artificial intelligence.
+
+The platform should allow users to provide their career information through an interactive AI chatbot. The AI will process, organise, structure and improve the presentation of the information, then generate a professional CV using the user's actual information.
+
+After the AI has prepared the CV, the user can select from eight professionally designed templates, customise the document, edit its contents directly within the platform, and download the finished CV as a PDF.
+
+This should be a real, functional web application, not a static website or visual prototype.
+
+The application must have a professional user experience, reliable functionality, secure data handling, and a clean, responsive interface across desktop, tablet and mobile devices.
+
+### 2. PRODUCT VISION
+
+Seeker should make professional CV creation easier without requiring users to understand complicated CV formatting or document design.
+
+The central experience is:
+
+**Provide Information → AI Organises Information → Review CV Information → Select Template → Edit CV → Download PDF**
+
+The AI chatbot is the primary starting point for creating a CV.
+
+Do not make a long traditional questionnaire the primary CV creation experience. Instead, allow users to communicate with the AI assistant naturally and provide their information in their own words.
+
+The AI should be capable of understanding unstructured information, identifying relevant details, arranging them into appropriate CV sections and producing professional content.
+
+The user must always remain in control of their information and final document.
+
+### 3. TARGET USERS
+
+Design Seeker for a broad range of users, including:
+
+- Students.
+- Recent graduates.
+- Entry-level job seekers.
+- Experienced professionals.
+- Career changers.
+- Freelancers.
+- Business owners.
+- Academic professionals.
+- Technical professionals.
+- Creative professionals.
+- People applying for local and international opportunities.
+
+The platform must support different career stages and industries. It should not assume that every user has formal employment experience.
+
+For example, a recent graduate may have academic projects, internships, volunteering experience and certifications instead of formal employment history.
+
+### 4. BRAND IDENTITY AND DESIGN DIRECTION
+
+Product name: Seeker
+
+Suggested tagline: Your Career. Your Next Opportunity.
+
+Visual direction: Professional, modern, minimal, clean and trustworthy.
+
+Theme: Light mode.
+
+Use the following proposed colour system:
+
+- Primary: Deep Navy — #142B4A
+- Secondary: Blue — #34577D
+- Background — #F3F5F8
+- Surface — #FFFFFF
+- Primary text — #182536
+- Secondary text — #687586
+- Success — #287653
+
+Typography: Inter or a similarly clean professional typeface.
+
+Use Lucide icons consistently.
+
+Design requirements:
+
+- Clear visual hierarchy.
+- Comfortable spacing.
+- Consistent typography.
+- Well-designed cards and panels.
+- Subtle borders and shadows.
+- Consistent buttons and input fields.
+- Smooth but restrained interactions.
+- Clear loading, success, error and empty states.
+- Professional document previews.
+- No excessive gradients, decorative effects or unnecessary animations.
+- Avoid cluttered dashboards and oversized interface elements.
+
+The application should feel like a carefully designed professional SaaS product.
+
+### 5. CORE USER JOURNEY
+
+The primary user journey must follow this sequence.
+
+#### STEP 1: Account Creation and Login
+
+Users should be able to:
+
+- Create an account using their email address and password.
+- Verify their email address.
+- Log in securely.
+- Recover forgotten passwords.
+- Log out.
+- Maintain a secure authenticated session.
+
+Do not allow unverified accounts to access protected application features unless the authentication system explicitly supports a restricted verification-pending state.
+
+#### STEP 2: Dashboard
+
+After logging in, users should arrive at a clean dashboard.
+
+The most prominent feature should be the AI Resume Builder.
+
+The dashboard should include:
+
+- Welcome message.
+- A prominent AI chatbot entry area.
+- A clear "Build My Resume with AI" action.
+- Option to start a new CV.
+- Option to continue an unfinished CV.
+- Recent resumes.
+- Access to saved CVs.
+- Template browsing.
+- Access to the AI Career Assistant.
+- Job Matching access.
+- Account and settings navigation.
+
+The chatbot entry area should make it immediately obvious that users can start creating a CV by providing information to the AI.
+
+Suggested introductory message:
+
+"Let's build your professional CV. Tell me about yourself, your education, experience, skills and achievements. I'll help organise everything into a professional CV."
+
+Provide a clean empty state for new users.
+
+Do not display fabricated statistics, fake resumes, imaginary activity or sample user accounts as real data.
+
+#### STEP 3: AI RESUME BUILDER — CHATBOT EXPERIENCE
+
+This is the most important feature of Seeker.
+
+Build a dedicated conversational AI interface where users can provide information needed to create their CV.
+
+The experience should resemble a modern AI chat application.
+
+Interface elements:
+
+- Conversation history.
+- Message input field.
+- Send button.
+- AI response area.
+- File upload option.
+- Attachment preview.
+- Clear conversation controls where appropriate.
+- Resume creation progress indicator.
+- Ability to continue a previously saved conversation.
+
+Users should be able to provide information in different ways:
+
+1. Type their information naturally.
+2. Paste information from an existing CV.
+3. Upload an existing CV in supported PDF or DOCX format.
+4. Provide information in multiple messages.
+5. Correct or update previously provided information.
+
+The AI should not force users to follow a rigid question-by-question form.
+
+Instead, it should understand the information already supplied and identify what is still missing.
+
+For example, a user might provide:
+
+"My name is John. I studied Accounting at the University of Lagos. I graduated in 2024. I completed an internship at a financial consulting company and I know Excel, bookkeeping and financial reporting."
+
+The AI should understand and organise these details into the appropriate CV sections.
+
+It should identify relevant missing information and ask useful follow-up questions only when necessary.
+
+The assistant should:
+
+- Understand natural language.
+- Accept incomplete information.
+- Handle multiple details in one message.
+- Identify personal information.
+- Identify education history.
+- Identify employment history.
+- Identify internships.
+- Identify skills.
+- Identify certifications.
+- Identify projects.
+- Identify achievements.
+- Identify volunteer experience.
+- Identify languages.
+- Identify other relevant professional information.
+- Recognise information already provided.
+- Avoid repeatedly asking for the same details.
+- Allow users to skip irrelevant sections.
+- Accept corrections.
+- Allow users to add information later.
+- Save progress automatically.
+
+The chatbot must not feel like a rigid application form.
+
+#### AI INFORMATION PROCESSING
+
+Once sufficient information has been provided, the AI should:
+
+1. Extract the user's information.
+2. Identify the appropriate CV sections.
+3. Remove unnecessary repetition without losing important details.
+4. Correct grammar and improve sentence structure.
+5. Rewrite descriptions professionally while preserving their original meaning.
+6. Organise work experience in a clear structure.
+7. Organise education history appropriately.
+8. Present skills clearly.
+9. Improve achievement descriptions where sufficient factual information exists.
+10. Arrange information in a logical order.
+11. Check for inconsistencies and missing details.
+12. Prepare structured resume data for the next stage.
+
+The AI must never invent:
+
+- Degrees.
+- Qualifications.
+- Employers.
+- Employment dates.
+- Job titles.
+- Certifications.
+- Skills.
+- Projects.
+- Awards.
+- Achievements.
+- Performance statistics.
+- Professional experience.
+
+If information is missing, the AI should leave it blank, ask the user or allow the user to skip it.
+
+The AI can suggest ways to describe an achievement more professionally, but it must not invent numerical results or claim achievements the user has not confirmed.
+
+#### STEP 4: INFORMATION REVIEW
+
+Before selecting a template, show the user a structured review of the information collected.
+
+Organise it into clear sections:
+
+- Personal Information.
+- Professional Summary.
+- Work Experience.
+- Education.
+- Skills.
+- Projects.
+- Certifications.
+- Languages.
+- Volunteer Experience.
+- Additional Sections.
+
+Allow users to:
+
+- Review each section.
+- Edit information.
+- Remove information.
+- Add missing details.
+- Confirm the information.
+- Return to the chatbot for further changes.
+
+Do not generate the final CV until the user has had an opportunity to review and confirm their information.
+
+#### STEP 5: TEMPLATE SELECTION
+
+After the information has been reviewed, take the user to the CV template gallery.
+
+Seeker must initially provide eight professionally designed templates.
+
+Each template should have:
+
+- A distinct layout.
+- A clear name.
+- A visual preview.
+- A short description.
+- A template selection action.
+- An indication of whether a photo is supported.
+- An indication of its intended professional use.
+
+The eight templates should be:
+
+1. **Classic Professional:** Traditional, structured, clean and suitable for conventional professional applications.
+2. **Modern Corporate:** Contemporary business layout with restrained visual accents.
+3. **Minimalist:** Simple typography, clear spacing and minimal decoration.
+4. **Creative Professional:** Distinctive layout for designers, artists, media professionals and other creative roles.
+5. **Academic CV:** Designed for academic backgrounds, research, publications, education and professional achievements.
+6. **Technical Resume:** Suitable for software, engineering, IT and technical professionals, with space for projects and technical skills.
+7. **Executive:** Professional layout focused on leadership, management and strategic experience.
+8. **Graduate Resume:** Suitable for students, recent graduates and entry-level applicants.
+
+These must be genuinely different document designs, not eight versions of the same layout with different colours.
+
+All templates must support real user information and dynamic content.
+
+Users should be able to switch templates later without losing any resume information.
+
+#### PHOTO SUPPORT
+
+Support both photo and non-photo CV templates.
+
+Where supported, users should be able to:
+
+- Upload a profile photograph.
+- Preview the photograph.
+- Crop and reposition it.
+- Replace it.
+- Remove it.
+
+Photo usage should be optional.
+
+Do not force users to upload photographs.
+
+Allow the user to understand that photograph expectations differ across countries, industries and employers.
+
+### 6. RESUME EDITOR
+
+After selecting a template, open the main CV editor.
+
+This is where users should be able to edit and customise their CV directly on the platform.
+
+The editor must use a three-panel layout on desktop.
+
+#### LEFT PANEL — RESUME SECTIONS
+
+Display all available CV sections.
+
+Examples:
+
+- Personal Information.
+- Professional Summary.
+- Work Experience.
+- Education.
+- Skills.
+- Projects.
+- Certifications.
+- Languages.
+- Volunteer Experience.
+- References.
+- Custom Sections.
+
+Users should be able to:
+
+- Select a section.
+- Add a section.
+- Remove a section.
+- Reorder sections.
+- Hide optional sections.
+- Restore hidden sections.
+
+#### CENTRE PANEL — CONTENT EDITOR
+
+When a section is selected, display its editable information.
+
+Users should be able to:
+
+- Edit text.
+- Add entries.
+- Delete entries.
+- Update dates.
+- Change descriptions.
+- Add bullet points.
+- Reorder entries.
+- Save changes.
+
+Include contextual AI assistance.
+
+For example, when editing a professional summary, the AI can suggest a clearer or more professional version.
+
+When editing work experience, the AI can help improve descriptions and make responsibilities easier to understand.
+
+AI suggestions must always be reviewable before application.
+
+Provide clear actions such as:
+
+- Improve with AI.
+- Rewrite.
+- Make more concise.
+- Improve clarity.
+- Accept suggestion.
+- Reject suggestion.
+
+Do not automatically replace user content without permission.
+
+#### RIGHT PANEL — LIVE CV PREVIEW
+
+Display an accurate live preview of the selected CV template.
+
+The preview must update when users make changes.
+
+Users should be able to:
+
+- View all pages.
+- Zoom in and out.
+- Switch between pages.
+- Preview the document at different screen sizes.
+- View the selected template.
+- See the final document layout.
+
+The preview must reflect the actual document design as closely as possible.
+
+#### DESIGN CUSTOMISATION
+
+Provide a manageable set of design controls:
+
+- Font family.
+- Font size.
+- Heading style.
+- Accent colour.
+- Line spacing.
+- Section spacing.
+- Page margins.
+- Photo visibility and positioning where supported.
+
+Avoid overwhelming users with unnecessary design settings.
+
+The templates should remain professionally structured even after customisation.
+
+#### TEMPLATE SWITCHING
+
+Users must be able to switch templates from inside the editor.
+
+Switching templates must preserve:
+
+- Personal information.
+- Professional summary.
+- Employment history.
+- Education.
+- Skills.
+- Certifications.
+- Projects.
+- Other custom sections.
+- Uploaded photograph.
+
+Only the visual presentation should change.
+
+#### AUTOSAVE
+
+Implement reliable automatic saving.
+
+The application should clearly communicate:
+
+- Saving.
+- Saved.
+- Save failed.
+- Offline or connection lost.
+- Changes pending synchronisation.
+
+Do not display "Saved" before the data has actually been persisted.
+
+Users must not lose their work when navigating away, refreshing the page or temporarily losing their connection.
+
+### 7. MOBILE AND RESPONSIVE EXPERIENCE
+
+The application must be fully responsive.
+
+Do not simply shrink the desktop interface to fit mobile screens.
+
+On desktop:
+
+- Use the three-panel editor.
+- Maintain comfortable panel widths.
+- Keep the live preview visible.
+
+On mobile:
+
+Replace the three-panel layout with three clear tabs:
+
+1. Sections.
+2. Edit.
+3. Preview.
+
+Users should be able to move between these tabs without losing their editing progress.
+
+The mobile experience must include:
+
+- Responsive navigation drawer.
+- Comfortable touch targets.
+- Properly sized text.
+- Readable chat messages.
+- Accessible form controls.
+- Full-width editing fields where appropriate.
+- A usable document preview.
+- No unwanted horizontal scrolling.
+- No overlapping panels.
+
+Test the application on desktop, tablet and mobile screen sizes.
+
+### 8. MY RESUMES
+
+Create a dedicated page where users can manage all their saved CVs.
+
+Display:
+
+- Resume title.
+- Template name.
+- Last modified date.
+- Preview thumbnail.
+- Available actions.
+
+Users should be able to:
+
+- Open and edit a CV.
+- Rename it.
+- Duplicate it.
+- Download it.
+- Delete it.
+- Create another version.
+
+Support multiple CVs for different roles and opportunities.
+
+Use real saved records only.
+
+If the user has no CVs, show a meaningful empty state and provide an action to start building one.
+
+### 9. PDF DOWNLOAD AND DOCUMENT GENERATION
+
+PDF generation is a core feature and must work reliably.
+
+Users should be able to download their completed CV as a PDF.
+
+Requirements:
+
+- High-quality document rendering.
+- Proper page margins.
+- Correct font rendering.
+- Consistent spacing.
+- No overlapping text.
+- No missing content.
+- Correct page breaks.
+- Support for multiple pages.
+- Consistent output with the editor preview.
+- Professional document quality.
+
+The PDF should contain selectable text rather than being only a screenshot of the CV.
+
+The generated document should preserve the selected template's design.
+
+Provide a clear download action.
+
+Do not claim a document has been generated until the file is successfully created.
+
+Keep the resume data independent of the exported file so users can return and edit the CV later.
+
+DOCX export may be included as an additional capability, but PDF export is the primary required download format for the initial release.
+
+### 10. AI CAREER ASSISTANT
+
+Create a separate AI Career Assistant area.
+
+This should not replace the main AI Resume Builder.
+
+The AI Career Assistant should help users with broader career-related tasks, including:
+
+- Professional profile improvement.
+- Career guidance.
+- Interview preparation.
+- Job application advice.
+- Cover letter drafting.
+- Skills development suggestions.
+- Career transition guidance.
+- Professional communication.
+
+Keep the assistant connected to relevant user-provided information only when appropriate and with clear user control.
+
+### 11. JOB MATCHING
+
+Include a Job Matching section in the application architecture.
+
+The intended functionality is to help users compare their CV against a job description.
+
+Users should be able to:
+
+1. Select one of their saved CVs.
+2. Paste or provide a job description.
+3. Ask Seeker to analyse the match.
+4. Receive a breakdown of relevant skills and experience.
+5. Identify missing or underrepresented qualifications.
+6. Receive suggestions for improving their CV.
+
+Do not fabricate job vacancies or claim live job data without a genuine job data integration.
+
+If live job discovery is not available in the initial implementation, clearly present Job Matching as a CV-to-job-description analysis feature rather than pretending to have a live job board.
+
+### 12. APPLICATION NAVIGATION
+
+Use a clean, manageable navigation system.
+
+The primary navigation should include:
+
+- Dashboard.
+- AI Resume Builder.
+- My Resumes.
+- Templates.
+- Job Matching.
+- AI Career Assistant.
+
+The account area should contain:
+
+- Profile.
+- Settings.
+- Privacy & Security.
+- Help Centre.
+- Logout.
+
+On desktop, use a persistent sidebar.
+
+On mobile, use a responsive navigation drawer or similarly appropriate mobile navigation.
+
+The active page must be clearly indicated.
+
+### 13. PROFILE AND SETTINGS
+
+Users should be able to manage:
+
+- Full name.
+- Email address.
+- Profile photograph.
+- Account information.
+- Password.
+- Notification preferences.
+- Privacy preferences.
+- Active sessions where supported.
+
+Include secure account deletion.
+
+Provide appropriate confirmation before destructive actions.
+
+### 14. TECHNICAL ARCHITECTURE
+
+Build Seeker using a modern, maintainable architecture.
+
+Recommended technologies:
+
+**Frontend**
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Component-based architecture.
+- Lucide icons.
+
+**Backend and Database**
+- Supabase.
+- PostgreSQL.
+- Supabase Authentication.
+- Supabase Storage.
+- Secure server-side functions.
+
+**AI**
+- Gemini API through a secure backend integration.
+- Structured JSON responses for resume extraction and generation.
+- Server-side validation of AI-generated data.
+
+**Deployment**
+- Prepare the application for production deployment.
+- Use an appropriate supported hosting environment.
+- Maintain environment variables and secrets securely.
+- Connect the project to GitHub for version control.
+
+Do not expose API keys, service-role keys, database passwords or other secrets in frontend code.
+
+If an external service or credential is not yet configured, build the appropriate integration boundary and clearly identify the required configuration. Do not simulate a successful connection.
+
+### 15. DATA STRUCTURE
+
+Use structured, persistent data.
+
+Do not store an entire resume as one unstructured text field.
+
+The architecture should support entities such as:
+
+- User profiles.
+- Resumes.
+- Resume sections.
+- Work experience entries.
+- Education entries.
+- Skills.
+- Projects.
+- Certifications.
+- Languages.
+- Custom sections.
+- Resume versions.
+- Templates.
+- AI conversations.
+- AI messages.
+- Uploaded files.
+- Generated documents.
+- Job descriptions.
+- Resume analysis results.
+
+Each resume must belong to its authenticated owner.
+
+Resume data should remain independent of the template selected.
+
+This is important because users must be able to switch templates without losing or manually re-entering information.
+
+Persist chatbot conversations and incomplete resume drafts so users can continue where they stopped.
+
+### 16. SECURITY AND PRIVACY
+
+Security must be part of the initial architecture, not something added after development.
+
+Implement:
+
+- Email verification.
+- Secure authentication.
+- Protected application routes.
+- Database Row Level Security.
+- User-specific data access.
+- Private file storage.
+- Controlled document downloads.
+- Secure session management.
+- Server-side AI requests.
+- Input validation.
+- File type and file size validation.
+- Appropriate rate limiting.
+- Secure error handling.
+- Protection against unauthorised access.
+
+A user must never be able to access another user's CV, uploaded documents, photographs or account information.
+
+Provide a clear privacy policy and terms of service before public launch.
+
+Explain how uploaded CVs and personal information are processed by AI services.
+
+Do not use users' CVs for unrelated purposes without appropriate consent.
+
+Support account deletion and the deletion of associated personal data according to the published retention policy.
+
+### 17. AI BEHAVIOUR AND QUALITY RULES
+
+The Seeker AI assistant must follow these principles:
+
+1. Never fabricate user information.
+2. Never assume missing qualifications or work experience.
+3. Preserve the meaning of user-provided information.
+4. Improve clarity without changing factual meaning.
+5. Ask for clarification when information is ambiguous.
+6. Recognise information already provided.
+7. Avoid repetitive questions.
+8. Allow users to skip irrelevant sections.
+9. Clearly distinguish suggestions from confirmed facts.
+10. Require user review before applying significant changes.
+11. Return structured data that the application can validate.
+12. Handle failed requests gracefully.
+13. Preserve user progress after errors.
+14. Avoid making unsupported claims about a user's employability or qualifications.
+
+### 18. ERROR HANDLING AND EMPTY STATES
+
+Every major feature must have appropriate states.
+
+Examples:
+
+- No resumes created.
+- No previous conversations.
+- No uploaded CV.
+- Upload failed.
+- Unsupported file format.
+- AI processing failed.
+- Network disconnected.
+- Save failed.
+- PDF generation failed.
+- Authentication expired.
+- Session expired.
+- Empty job matching results.
+
+Each state should explain what happened and provide an appropriate next action.
+
+Never use fake loading progress or pretend a background process has completed when it has not.
+
+Support retries where appropriate without duplicating records or losing information.
+
+### 19. ACCESSIBILITY AND USABILITY
+
+Follow good accessibility practices:
+
+- Readable contrast.
+- Proper labels.
+- Keyboard-accessible controls.
+- Clear focus indicators.
+- Meaningful error messages.
+- Accessible buttons and navigation.
+- Appropriate semantic HTML.
+- Screen-reader-friendly controls.
+- Consistent interaction patterns.
+
+The application should be easy to understand for people who are not technically experienced.
+
+### 20. DEVELOPMENT APPROACH
+
+Build Seeker in manageable, testable stages.
+
+Do not attempt to generate the entire application as one unstructured implementation.
+
+Use the following order:
+
+**PHASE 1 — FOUNDATION**
+- Establish project architecture.
+- Set up design system.
+- Build responsive application shell.
+- Build navigation.
+- Create dashboard.
+- Create empty states.
+- Establish reusable components.
+
+**PHASE 2 — AUTHENTICATION**
+- Set up Supabase.
+- Implement registration.
+- Implement email verification.
+- Implement login.
+- Implement password recovery.
+- Protect application routes.
+- Configure database security and Row Level Security.
+
+**PHASE 3 — AI RESUME BUILDER**
+- Build chatbot interface.
+- Integrate Gemini securely.
+- Implement conversational information collection.
+- Implement structured extraction.
+- Save conversations.
+- Save incomplete resume drafts.
+- Implement information review and confirmation.
+
+**PHASE 4 — TEMPLATE GALLERY**
+- Build all eight templates.
+- Create accurate previews.
+- Implement photo and non-photo support.
+- Connect templates to structured resume data.
+- Test template switching.
+
+**PHASE 5 — RESUME EDITOR**
+- Build the three-panel desktop editor.
+- Build the mobile tab-based editor.
+- Implement direct content editing.
+- Implement section management.
+- Implement design customisation.
+- Implement contextual AI assistance.
+- Implement reliable autosave.
+
+**PHASE 6 — DOCUMENT GENERATION**
+- Implement PDF generation.
+- Validate multipage rendering.
+- Test text extraction.
+- Test page breaks.
+- Compare preview and exported PDF.
+- Implement download and error recovery.
+
+**PHASE 7 — ADDITIONAL FEATURES**
+- My Resumes management.
+- AI Career Assistant.
+- Job description matching.
+- Profile and settings.
+- Privacy and account management.
+
+**PHASE 8 — QUALITY ASSURANCE**
+- Test authentication.
+- Test database access restrictions.
+- Test user data isolation.
+- Test chatbot accuracy.
+- Test incomplete conversations.
+- Test all eight templates.
+- Test photo handling.
+- Test PDF downloads.
+- Test mobile responsiveness.
+- Test error and empty states.
+- Test performance and accessibility.
+
+### 21. ACCEPTANCE CRITERIA
+
+Seeker should not be considered functionally complete until the following requirements work:
+
+- A user can create and verify an account.
+- A user can securely log in and log out.
+- A user can access the dashboard.
+- A user can start a CV through the AI chatbot.
+- The chatbot can understand information supplied across multiple messages.
+- The AI can structure information into appropriate resume sections.
+- Users can correct and confirm the extracted information.
+- Users can select from eight genuinely distinct templates.
+- Users can edit their CV inside the application.
+- The live preview updates after editing.
+- Users can switch templates without losing content.
+- Users can upload and manage a photograph where supported.
+- The application saves changes reliably.
+- Users can manage multiple CVs.
+- Users can download a properly rendered PDF.
+- Users can return to unfinished conversations and drafts.
+- Users cannot access another user's private information.
+- The application works properly on desktop, tablet and mobile.
+
+Do not mark a feature as complete merely because its interface exists. It must be connected to working application logic and tested.
+
+### 22. FINAL BUILD INSTRUCTION
+
+Build Seeker as a polished, functional and extensible AI-powered CV and Resume Builder.
+
+The central experience must remain simple:
+
+**The user talks to the AI, provides their information, the AI organises it, the user chooses a template, edits the CV and downloads the finished PDF.**
+
+Prioritise the AI chatbot experience, the quality of the eight templates, the resume editor and reliable PDF generation.
+
+Do not sacrifice functionality for visual appearance.
+
+Do not use fabricated user data, fake statistics, simulated AI responses presented as real AI, or buttons that do nothing.
+
+Use real integrations where configured. Where credentials or external services are required, identify them clearly and provide a proper integration point rather than pretending the feature works.
+
+Build with reusable components, clean code, clear separation of concerns, secure backend operations and a consistent design system.
+
+The finished product should look and behave like a professionally engineered SaaS application, not an AI-generated demo.
