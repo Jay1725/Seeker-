@@ -9,6 +9,7 @@ import {
   EmailAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
@@ -19,6 +20,7 @@ import {
   updateProfile,
   User,
   verifyPasswordResetCode,
+  type ActionCodeSettings,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
 import { deleteAllUserWorkspaceData, ensureUserDocuments } from '../lib/firestoreStore';
@@ -27,6 +29,8 @@ interface AuthContextValue {
   user: User | null;
   authReady: boolean;
   isVerified: boolean;
+  verificationSendWarning: string | null;
+  clearVerificationSendWarning: () => void;
   signInWithGoogle: (rememberMe?: boolean) => Promise<void>;
   signInWithEmail: (
     email: string,
@@ -49,10 +53,20 @@ interface AuthContextValue {
     newPassword: string
   ) => Promise<void>;
   signOutUser: () => Promise<void>;
-  deleteCurrentAccount: () => Promise<void>;
+  deleteCurrentAccount: (currentPassword?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function buildActionCodeSettings(path: '/verify-email' | '/reset-password'): ActionCodeSettings | undefined {
+  if (typeof window === 'undefined' || !window.location?.origin) {
+    return undefined;
+  }
+  return {
+    url: `${window.location.origin}${path}`,
+    handleCodeInApp: false,
+  };
+}
 
 export function formatAuthError(error: unknown): string {
   const code =
@@ -77,6 +91,8 @@ export function formatAuthError(error: unknown): string {
       return 'Sign-in was cancelled before completion.';
     case 'auth/popup-blocked':
       return 'The sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized in Firebase Authentication (Authentication > Settings > Authorized domains). Add your deployment domain in Firebase Console and try again.';
     case 'auth/expired-action-code':
       return 'This link has expired. Please request a new one to continue.';
     case 'auth/invalid-action-code':
@@ -84,7 +100,7 @@ export function formatAuthError(error: unknown): string {
     case 'auth/operation-not-allowed':
       return 'Email/password sign-in is not yet enabled in the Firebase Console (Authentication > Sign-in method > Email/Password). You can use Continue with Google immediately, or enable Email/Password in Firebase Console.';
     case 'auth/requires-recent-login':
-      return 'For your security, please sign out and sign back in before completing this action.';
+      return 'For your security, please verify your sign-in credentials or sign out and back in before deleting your account.';
     default:
       return error instanceof Error
         ? error.message
@@ -95,6 +111,7 @@ export function formatAuthError(error: unknown): string {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [verificationSendWarning, setVerificationSendWarning] = useState<string | null>(null);
   const [, setVerificationTick] = useState(0);
 
   useEffect(() => {
@@ -103,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthReady(true);
 
       if (firebaseUser && firebaseUser.emailVerified) {
+        setVerificationSendWarning(null);
         void ensureUserDocuments(firebaseUser).catch((err) => {
           console.error('Failed to ensure user profile documents:', err);
         });
@@ -142,16 +160,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const registerWithEmail = async (fullName: string, email: string, password: string) => {
     await applySessionPersistence(true);
     const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    if (fullName.trim()) {
-      await updateProfile(credential.user, { displayName: fullName.trim() });
-    }
-    await sendEmailVerification(credential.user);
+    setVerificationSendWarning(null);
     setUser(credential.user);
     setVerificationTick((t) => t + 1);
+
+    if (fullName.trim()) {
+      try {
+        await updateProfile(credential.user, { displayName: fullName.trim() });
+      } catch (err) {
+        console.warn('Unable to set display name immediately after signup:', err);
+      }
+    }
+
+    try {
+      await sendEmailVerification(
+        credential.user,
+        buildActionCodeSettings('/verify-email')
+      );
+    } catch (err) {
+      console.warn('Initial verification email could not be sent:', err);
+      setVerificationSendWarning(
+        'Your account was created, but we could not send the verification email automatically. Click "Resend email" below to try again.'
+      );
+    }
   };
 
   const requestPasswordReset = async (email: string) => {
-    await sendPasswordResetEmail(auth, email.trim());
+    await sendPasswordResetEmail(
+      auth,
+      email.trim(),
+      buildActionCodeSettings('/reset-password')
+    );
   };
 
   const verifyResetCode = async (oobCode: string): Promise<string> => {
@@ -171,6 +210,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(refreshed);
       setVerificationTick((t) => t + 1);
       if (refreshed?.emailVerified) {
+        setVerificationSendWarning(null);
         await ensureUserDocuments(refreshed);
       }
     }
@@ -180,7 +220,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!auth.currentUser) {
       throw new Error('No active user session found.');
     }
-    await sendEmailVerification(auth.currentUser);
+    await sendEmailVerification(
+      auth.currentUser,
+      buildActionCodeSettings('/verify-email')
+    );
+    setVerificationSendWarning(null);
   };
 
   const refreshVerificationStatus = async (): Promise<boolean> => {
@@ -191,6 +235,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(refreshed);
     setVerificationTick((t) => t + 1);
     if (refreshed?.emailVerified) {
+      setVerificationSendWarning(null);
       await ensureUserDocuments(refreshed);
       return true;
     }
@@ -208,20 +253,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOutUser = async () => {
+    setVerificationSendWarning(null);
     await signOut(auth);
   };
 
-  const deleteCurrentAccount = async () => {
+  const deleteCurrentAccount = async (currentPassword?: string) => {
     const current = auth.currentUser;
     if (!current) return;
+
+    const providerIds = current.providerData.map((p) => p.providerId);
+    const usesPassword = providerIds.includes('password');
+    const usesGoogle = providerIds.includes('google.com');
+
+    // Re-authenticate BEFORE deleting any Firestore workspace data so an expired
+    // session never destroys saved CVs/chats while leaving the Auth account active.
+    if (usesPassword && current.email) {
+      if (!currentPassword?.trim()) {
+        throw new Error('Please enter your current password to confirm account deletion.');
+      }
+      const credential = EmailAuthProvider.credential(current.email, currentPassword);
+      await reauthenticateWithCredential(current, credential);
+    } else if (usesGoogle) {
+      await reauthenticateWithPopup(current, googleProvider);
+    }
+
     await deleteAllUserWorkspaceData(current.uid);
     await deleteUser(current);
+    setVerificationSendWarning(null);
   };
 
   const value: AuthContextValue = {
     user,
     authReady,
     isVerified: Boolean(user?.emailVerified),
+    verificationSendWarning,
+    clearVerificationSendWarning: () => setVerificationSendWarning(null),
     signInWithGoogle,
     signInWithEmail,
     registerWithEmail,

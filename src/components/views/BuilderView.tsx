@@ -432,7 +432,7 @@ export function BuilderView({
             </div>
           </div>
 
-          <div className="p-4 sm:p-6 space-y-4 h-[46vh] min-h-[280px] max-h-[520px] overflow-y-auto bg-white">
+          <div className="p-4 sm:p-6 space-y-4 h-[46dvh] min-h-[240px] sm:min-h-[280px] max-h-[520px] overflow-y-auto bg-white">
             {/* Introductory Assistant Message */}
             <div className="flex justify-start">
               <div className="max-w-2xl rounded-xl border border-[#E3E8EF] bg-[#F8FAFC] px-4 py-3.5 text-sm text-[#172536] leading-relaxed">

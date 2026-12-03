@@ -33,6 +33,66 @@ function sanitizeFilename(raw: string): string {
   return `${cleaned || 'Seeker_CV'}.pdf`;
 }
 
+const fontBase64Cache = new Map<string, string>();
+
+async function loadPublicFontBase64(url: string): Promise<string | null> {
+  const cached = fontBase64Cache.get(url);
+  if (cached) return cached;
+  if (typeof fetch !== 'function') return null;
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    const encoded = btoa(binary);
+    fontBase64Cache.set(url, encoded);
+    return encoded;
+  } catch {
+    return null;
+  }
+}
+
+async function registerUnicodeFonts(
+  doc: jsPDF,
+  useSerif: boolean
+): Promise<'NotoSerif' | 'NotoSans' | null> {
+  const family = useSerif ? 'NotoSerif' : 'NotoSans';
+  const files: Array<{ vfs: string; url: string; style: 'normal' | 'bold' | 'italic' }> = useSerif
+    ? [
+        { vfs: 'NotoSerif-Regular.ttf', url: '/assets/fonts/NotoSerif-Regular.ttf', style: 'normal' },
+        { vfs: 'NotoSerif-Bold.ttf', url: '/assets/fonts/NotoSerif-Bold.ttf', style: 'bold' },
+        { vfs: 'NotoSerif-Italic.ttf', url: '/assets/fonts/NotoSerif-Italic.ttf', style: 'italic' },
+      ]
+    : [
+        { vfs: 'NotoSans-Regular.ttf', url: '/assets/fonts/NotoSans-Regular.ttf', style: 'normal' },
+        { vfs: 'NotoSans-Bold.ttf', url: '/assets/fonts/NotoSans-Bold.ttf', style: 'bold' },
+        { vfs: 'NotoSans-Italic.ttf', url: '/assets/fonts/NotoSans-Italic.ttf', style: 'italic' },
+      ];
+
+  const loaded = await Promise.all(files.map((f) => loadPublicFontBase64(f.url)));
+  if (loaded.some((b64) => !b64)) {
+    return null;
+  }
+
+  try {
+    files.forEach((f, idx) => {
+      const b64 = loaded[idx];
+      if (!b64) return;
+      doc.addFileToVFS(f.vfs, b64);
+      doc.addFont(f.vfs, family, f.style);
+    });
+    return family;
+  } catch {
+    return null;
+  }
+}
+
 async function prepareShapeMaskedImage(
   dataUrl: string,
   shape: 'circle' | 'rounded' | 'square'
@@ -172,11 +232,11 @@ export async function generateResumePdf(params: {
     'baskerville',
     'playfair',
   ]);
-  const fontName =
+  const wantsSerif =
     SERIF_FONTS.has(design.fontFamily) ||
-    (templateId === 'academic-cv' && design.fontFamily === 'sans')
-      ? 'times'
-      : 'helvetica';
+    (templateId === 'academic-cv' && design.fontFamily === 'sans');
+  const unicodeFontFamily = await registerUnicodeFonts(doc, wantsSerif);
+  const fontName = unicodeFontFamily ?? (wantsSerif ? 'times' : 'helvetica');
 
   const basePt = 9.8 * sizeScale;
   const smallPt = 8.4 * sizeScale;
@@ -694,12 +754,6 @@ export async function generateResumePdf(params: {
     }
     renderCustomSectionsToColumn(leftCtx, true);
 
-    // Draw vertical divider on page 1
-    doc.setPage(1);
-    doc.setDrawColor(226, 232, 240);
-    doc.setLineWidth(0.3);
-    doc.line(margin + leftW + colGap / 2, startY - 2, margin + leftW + colGap / 2, PAGE_H - margin);
-
     const rightCtx: ColumnCtx = {
       x: margin + leftW + colGap,
       width: rightW,
@@ -713,6 +767,21 @@ export async function generateResumePdf(params: {
       if (rightCtx.y > startY) rightCtx.y += sectionGap;
       drawSectionHeading(rightCtx, DEFAULT_SECTION_TITLES[key], false);
       drawStandardSectionBody(rightCtx, key);
+    }
+
+    // Draw vertical column divider across all pages
+    const totalCorpPages = doc.getNumberOfPages();
+    for (let pNum = 1; pNum <= totalCorpPages; pNum += 1) {
+      doc.setPage(pNum);
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.3);
+      const lineTopY = pNum === 1 ? startY - 2 : margin;
+      doc.line(
+        margin + leftW + colGap / 2,
+        lineTopY,
+        margin + leftW + colGap / 2,
+        PAGE_H - margin
+      );
     }
   }
 
@@ -814,7 +883,11 @@ export async function generateResumePdf(params: {
           });
         }
       });
-      bodyCtx.y += sectionGap;
+      bodyCtx.y = Math.max(bodyCtx.y, rowTopY + labelLines.length * smallLineMm) + sectionGap * 0.7;
+      doc.setDrawColor(241, 245, 249);
+      doc.setLineWidth(0.25);
+      doc.line(margin, bodyCtx.y - 2.2, PAGE_W - margin, bodyCtx.y - 2.2);
+      bodyCtx.y += 2.5;
     }
   }
 
@@ -962,7 +1035,7 @@ export async function generateResumePdf(params: {
       doc.text(p.fullName || 'Your Name', margin, ctx.y);
 
       let rightY = ctx.y - 1;
-      doc.setFont('courier', 'normal');
+      doc.setFont(fontName, 'normal');
       doc.setFontSize(smallPt * 0.92);
       doc.setTextColor(bodyRgb.r, bodyRgb.g, bodyRgb.b);
       for (const seg of contactSegments.slice(0, 5)) {
@@ -1042,55 +1115,6 @@ export async function generateResumePdf(params: {
     doc.line(margin, ctx.y, PAGE_W - margin, ctx.y);
     ctx.y += 2;
 
-    const sectionOrderForTemplate: ResumeSectionKey[] =
-      templateId === 'academic-cv'
-        ? [
-            'summary',
-            'education',
-            'projects',
-            'experience',
-            'certifications',
-            'skills',
-            'volunteer',
-            'languages',
-            'references',
-          ]
-        : templateId === 'technical-resume'
-          ? [
-              'summary',
-              'skills',
-              'experience',
-              'projects',
-              'education',
-              'certifications',
-              'languages',
-              'volunteer',
-              'references',
-            ]
-          : templateId === 'executive'
-            ? [
-                'summary',
-                'experience',
-                'education',
-                'certifications',
-                'skills',
-                'projects',
-                'volunteer',
-                'languages',
-                'references',
-              ]
-            : [
-                'summary',
-                'education',
-                'projects',
-                'experience',
-                'skills',
-                'certifications',
-                'volunteer',
-                'languages',
-                'references',
-              ];
-
     const labelOverrides: Partial<Record<ResumeSectionKey, string>> =
       templateId === 'academic-cv'
         ? {
@@ -1113,14 +1137,13 @@ export async function generateResumePdf(params: {
                 experience: 'Internships & Work Experience',
               };
 
-    for (const key of sectionOrderForTemplate.filter((k) => isVisible(k))) {
+    for (const key of orderedStandard) {
       ctx.y += sectionGap;
 
       if (
         (templateId === 'executive' && key === 'summary') ||
         (templateId === 'technical-resume' && key === 'skills')
       ) {
-        // Boxed callout block (with real selectable text drawn cleanly inside)
         const textLines =
           key === 'summary'
             ? (doc.splitTextToSize(data.summary.trim(), ctx.width - 8) as string[])
@@ -1129,33 +1152,37 @@ export async function generateResumePdf(params: {
                 return doc.splitTextToSize(line, ctx.width - 8) as string[];
               });
         const boxH = 9 + textLines.length * bodyLineMm;
-        ensureColumnSpace(ctx, boxH + 2);
+        const maxPageBodyH = ctx.bottomLimitY - ctx.topResetY - 4;
 
-        const boxTopY = ctx.y - 3;
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(220, 226, 234);
-        doc.roundedRect(ctx.x, boxTopY, ctx.width, boxH, 1.5, 1.5, 'FD');
+        if (boxH <= maxPageBodyH) {
+          ensureColumnSpace(ctx, boxH + 2);
 
-        ctx.y = boxTopY + 5;
-        doc.setFont(fontName, 'bold');
-        doc.setFontSize(headingPt);
-        doc.setTextColor(accentRgb.r, accentRgb.g, accentRgb.b);
-        doc.text(
-          formatHeading(labelOverrides[key] ?? DEFAULT_SECTION_TITLES[key]),
-          ctx.x + 4,
-          ctx.y
-        );
-        ctx.y += 4.2;
+          const boxTopY = ctx.y - 3;
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(220, 226, 234);
+          doc.roundedRect(ctx.x, boxTopY, ctx.width, boxH, 1.5, 1.5, 'FD');
 
-        doc.setFont(fontName, 'normal');
-        doc.setFontSize(basePt);
-        doc.setTextColor(inkRgb.r, inkRgb.g, inkRgb.b);
-        for (const tl of textLines) {
-          doc.text(tl, ctx.x + 4, ctx.y);
-          ctx.y += bodyLineMm;
+          ctx.y = boxTopY + 5;
+          doc.setFont(fontName, 'bold');
+          doc.setFontSize(headingPt);
+          doc.setTextColor(accentRgb.r, accentRgb.g, accentRgb.b);
+          doc.text(
+            formatHeading(labelOverrides[key] ?? DEFAULT_SECTION_TITLES[key]),
+            ctx.x + 4,
+            ctx.y
+          );
+          ctx.y += 4.2;
+
+          doc.setFont(fontName, 'normal');
+          doc.setFontSize(basePt);
+          doc.setTextColor(inkRgb.r, inkRgb.g, inkRgb.b);
+          for (const tl of textLines) {
+            doc.text(tl, ctx.x + 4, ctx.y);
+            ctx.y += bodyLineMm;
+          }
+          ctx.y = boxTopY + boxH + 1;
+          continue;
         }
-        ctx.y = boxTopY + boxH + 1;
-        continue;
       }
 
       drawSectionHeading(ctx, labelOverrides[key] ?? DEFAULT_SECTION_TITLES[key], true);

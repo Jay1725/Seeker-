@@ -35,6 +35,8 @@ interface LandingPageProps {
   onSignIn: () => void;
   onGetStarted: () => void;
   onSelectTemplate: (templateId: TemplateId) => void;
+  onOpenPrivacyPolicy?: () => void;
+  onOpenTerms?: () => void;
 }
 
 const HERO_PREVIEW_DATA: ResumeData = {
@@ -210,6 +212,8 @@ export function LandingPage({
   onSignIn,
   onGetStarted,
   onSelectTemplate,
+  onOpenPrivacyPolicy,
+  onOpenTerms,
 }: LandingPageProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [inspectedTemplate, setInspectedTemplate] = useState<TemplateDefinition | null>(null);
@@ -857,7 +861,7 @@ export function LandingPage({
                   <li>
                     <button
                       type="button"
-                      onClick={() => setLegalModal('privacy')}
+                      onClick={() => (onOpenPrivacyPolicy ? onOpenPrivacyPolicy() : setLegalModal('privacy'))}
                       className="hover:text-[#142B4A] cursor-pointer"
                     >
                       Privacy Policy
@@ -866,7 +870,7 @@ export function LandingPage({
                   <li>
                     <button
                       type="button"
-                      onClick={() => setLegalModal('terms')}
+                      onClick={() => (onOpenTerms ? onOpenTerms() : setLegalModal('terms'))}
                       className="hover:text-[#142B4A] cursor-pointer"
                     >
                       Terms of Service
@@ -991,11 +995,18 @@ export function LandingPage({
             <p>
               Need help setting up your account, exporting a CV, or managing your saved data?
             </p>
-            <div className="rounded-lg border border-[#E3E8EF] bg-[#F8FAFC] p-3.5 text-sm text-[#172536]">
+            <div className="rounded-lg border border-[#E3E8EF] bg-[#F8FAFC] p-3.5 text-sm text-[#172536] space-y-1.5">
               <p className="font-medium">Support &amp; Account Assistance</p>
-              <p className="mt-1 text-xs text-[#4B5869]">
-                Sign in to access the Help Centre inside your Seeker workspace, or create a free
-                account to explore all eight templates and AI tools directly.
+              <p className="text-xs text-[#4B5869]">
+                Email{' '}
+                <a
+                  href="mailto:support@seekercv.app"
+                  className="font-medium text-[#142B4A] hover:underline"
+                >
+                  support@seekercv.app
+                </a>{' '}
+                for account, privacy, or export assistance, or sign in to access the Help Centre
+                and Privacy &amp; Security controls directly inside Seeker.
               </p>
             </div>
             <div className="flex items-center gap-2 pt-1">

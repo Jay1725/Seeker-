@@ -35,7 +35,7 @@ export class ErrorBoundary extends React.Component<
         const parsed = JSON.parse(this.state.message) as { error?: string };
         if (parsed.error?.includes('Quota exceeded')) {
           friendlyMessage =
-            'Daily database quota has been reached. Quota resets the next day (see the Firebase Enterprise Spark plan limits in the Firebase console).';
+            'Daily database quota has been reached. Quota resets automatically or can be adjusted in your Firebase billing and usage console.';
         } else if (parsed.error?.includes('Missing or insufficient permissions')) {
           friendlyMessage =
             'You do not have permission to access this resource. Please verify your email or sign in again.';

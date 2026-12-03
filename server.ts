@@ -19,24 +19,52 @@ const adminApp = getApps().length
   : initializeApp({ projectId: firebaseConfig.projectId });
 const adminAuth = getAuth(adminApp);
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
-});
+let cachedGeminiClient: GoogleGenAI | null = null;
+let cachedGeminiKey: string | null = null;
+
+function getGeminiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY_MISSING');
+  }
+  if (!cachedGeminiClient || cachedGeminiKey !== apiKey) {
+    cachedGeminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+    cachedGeminiKey = apiKey;
+  }
+  return cachedGeminiClient;
+}
 
 interface AuthenticatedRequest extends Request {
   authUser?: DecodedIdToken;
 }
 
-// Simple per-user rate limiter for AI endpoints (25 requests / 60s)
+// Simple per-user rate limiter for AI endpoints (25 requests / 60s) with stale bucket cleanup
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function pruneExpiredBuckets(now = Date.now()) {
+  for (const [key, bucket] of rateBuckets.entries()) {
+    if (now > bucket.resetAt) {
+      rateBuckets.delete(key);
+    }
+  }
+}
+
+setInterval(() => {
+  pruneExpiredBuckets();
+}, 120_000).unref();
 
 function checkRateLimit(uid: string): boolean {
   const now = Date.now();
+  if (rateBuckets.size > 500) {
+    pruneExpiredBuckets(now);
+  }
   const bucket = rateBuckets.get(uid);
   if (!bucket || now > bucket.resetAt) {
     rateBuckets.set(uid, { count: 1, resetAt: now + 60_000 });
@@ -780,7 +808,49 @@ async function completeOpenAIChat(params: {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '8mb' }));
+  app.disable('x-powered-by');
+  app.set('trust proxy', true);
+
+  // Baseline security headers compatible with iframe embedding
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
+  // Apply 8 MB JSON limit only to upload/audio endpoints; enforce 512 KB elsewhere
+  const largeJsonParser = express.json({ limit: '8mb' });
+  const standardJsonParser = express.json({ limit: '512kb' });
+  app.use((req, res, next) => {
+    if (
+      req.path === '/api/ai/resume-chat' ||
+      req.path === '/api/ai/resume-chat/stream' ||
+      req.path === '/api/ai/transcribe-audio'
+    ) {
+      largeJsonParser(req, res, next);
+    } else {
+      standardJsonParser(req, res, next);
+    }
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err && typeof err === 'object' && 'type' in err) {
+      const errType = (err as { type?: string }).type;
+      if (errType === 'entity.too.large') {
+        res.status(413).json({ error: 'Request payload is too large. Please keep uploads under 5 MB.' });
+        return;
+      }
+      if (errType === 'entity.parse.failed') {
+        res.status(400).json({ error: 'Invalid JSON request body.' });
+        return;
+      }
+    }
+    next(err);
+  });
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ ok: true, timestamp: new Date().toISOString() });
+  });
 
   app.get(
     '/api/ai/providers',
@@ -943,7 +1013,7 @@ async function startServer() {
           model: 'gemini-3.1-flash-lite' | 'gemini-4-hydrogen',
           thinkingLevel: ThinkingLevel
         ) => {
-          const response = await ai.models.generateContent({
+          const response = await getGeminiClient().models.generateContent({
             model,
             contents: { parts },
             config: {
@@ -1199,7 +1269,7 @@ async function startServer() {
         ) => {
           let emittedAnyPiece = false;
           const runOnce = async (m: GeminiTextModel, t: ThinkingLevel) => {
-            const stream = await ai.models.generateContentStream({
+            const stream = await getGeminiClient().models.generateContentStream({
               model: m,
               contents: { parts },
               config: {
@@ -1297,7 +1367,7 @@ async function startServer() {
             spec.provider === 'gemini' ? spec.model : 'gemini-3.1-flash-lite',
             spec.provider === 'gemini' ? spec.thinkingLevel : ThinkingLevel.MINIMAL,
             async (m, t) => {
-              const response = await ai.models.generateContent({
+              const response = await getGeminiClient().models.generateContent({
                 model: m,
                 contents: { parts },
                 config: {
@@ -1414,7 +1484,7 @@ async function startServer() {
         let rawText = '';
 
         const runGeminiRefine = async () => {
-          const response = await ai.models.generateContent({
+          const response = await getGeminiClient().models.generateContent({
             model: 'gemini-3.1-flash-lite',
             contents: refinePrompt,
             config: {
@@ -1547,7 +1617,7 @@ async function startServer() {
           model: 'gemini-3.1-flash-lite' | 'gemini-4-hydrogen',
           thinkingLevel: ThinkingLevel
         ) => {
-          const response = await ai.models.generateContent({
+          const response = await getGeminiClient().models.generateContent({
             model,
             contents: userPrompt,
             config: {
@@ -1697,7 +1767,7 @@ async function startServer() {
         ) => {
           let emittedAnyPiece = false;
           const runOnce = async (m: GeminiTextModel, t: ThinkingLevel) => {
-            const stream = await ai.models.generateContentStream({
+            const stream = await getGeminiClient().models.generateContentStream({
               model: m,
               contents: userPrompt,
               config: {
@@ -1863,7 +1933,7 @@ async function startServer() {
           model: 'gemini-3.1-flash-lite' | 'gemini-4-hydrogen',
           thinkingLevel: ThinkingLevel
         ) => {
-          const response = await ai.models.generateContent({
+          const response = await getGeminiClient().models.generateContent({
             model,
             contents: jobMatchPrompt,
             config: {
@@ -1984,7 +2054,7 @@ async function startServer() {
         return;
       }
 
-      if (!process.env.GEMINI_API_KEY) {
+      if (!process.env.GEMINI_API_KEY?.trim()) {
         res.status(503).json({
           error: 'Voice transcription service is not configured on the server.',
         });
@@ -2000,11 +2070,16 @@ async function startServer() {
       const allowedAudioMimes = new Set([
         'audio/webm',
         'audio/mp4',
+        'audio/x-m4a',
         'audio/mpeg',
         'audio/mp3',
         'audio/wav',
+        'audio/wave',
+        'audio/x-wav',
         'audio/ogg',
         'audio/aac',
+        'audio/flac',
+        'audio/3gpp',
       ]);
 
       if (!allowedAudioMimes.has(rawMime)) {
@@ -2024,7 +2099,7 @@ async function startServer() {
       }
 
       try {
-        const response = await ai.models.generateContent({
+        const response = await getGeminiClient().models.generateContent({
           model: 'gemini-3.5-transcribe',
           contents: {
             parts: [
@@ -2065,6 +2140,10 @@ async function startServer() {
       }
     }
   );
+
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
 
   // Vite dev middleware or production static assets
   if (process.env.NODE_ENV !== 'production') {

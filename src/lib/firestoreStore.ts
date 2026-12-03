@@ -27,6 +27,7 @@ import {
 } from '../types/seeker';
 import {
   db,
+  generateSafeId,
   handleFirestoreError,
   MAX_ATTACHMENT_NAME_LENGTH,
   MAX_DISPLAY_NAME_LENGTH,
@@ -319,11 +320,11 @@ export function subscribeConversationMessages(
 }
 
 export function generateConversationId(): string {
-  return `conv_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return generateSafeId('conv');
 }
 
 export function generateMessageId(): string {
-  return `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  return generateSafeId('msg');
 }
 
 export async function createConversationRecord(
@@ -499,13 +500,75 @@ export async function deleteConversationWithMessages(
       where('ownerId', '==', uid)
     );
     const msgsSnap = await getDocs(msgsQuery);
-    const batch = writeBatch(db);
-    msgsSnap.docs.forEach((d) => batch.delete(d.ref));
-    batch.delete(doc(db, 'conversations', conversationId));
-    await batch.commit();
+    const refs = msgsSnap.docs.map((d) => d.ref);
+    const CHUNK_SIZE = 400;
+
+    for (let i = 0; i < refs.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      for (const ref of refs.slice(i, i + CHUNK_SIZE)) {
+        batch.delete(ref);
+      }
+      if (i + CHUNK_SIZE >= refs.length) {
+        batch.delete(doc(db, 'conversations', conversationId));
+      }
+      await batch.commit();
+    }
+
+    if (refs.length === 0) {
+      await deleteDoc(doc(db, 'conversations', conversationId));
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `conversations/${conversationId}`);
   }
+}
+
+export async function enforceUserDataRetention(
+  uid: string,
+  retentionDays: UserPreferences['dataRetentionDays']
+): Promise<number> {
+  if (retentionDays !== '90' && retentionDays !== '365') {
+    return 0;
+  }
+
+  const days = retentionDays === '90' ? 90 : 365;
+  const cutoffMs = Date.now() - days * 86_400_000;
+  let removed = 0;
+
+  try {
+    const [convsSnap, resumesSnap, analysesSnap] = await Promise.all([
+      getDocs(query(collection(db, 'conversations'), where('ownerId', '==', uid))),
+      getDocs(query(collection(db, 'resumes'), where('ownerId', '==', uid))),
+      getDocs(query(collection(db, 'jobAnalyses'), where('ownerId', '==', uid))),
+    ]);
+
+    for (const convDoc of convsSnap.docs) {
+      const updatedMs = Date.parse(tsToIso(convDoc.data().updatedAt ?? convDoc.data().createdAt));
+      if (Number.isFinite(updatedMs) && updatedMs < cutoffMs) {
+        await deleteConversationWithMessages(convDoc.id, uid);
+        removed += 1;
+      }
+    }
+
+    for (const resumeDoc of resumesSnap.docs) {
+      const updatedMs = Date.parse(tsToIso(resumeDoc.data().updatedAt ?? resumeDoc.data().createdAt));
+      if (Number.isFinite(updatedMs) && updatedMs < cutoffMs) {
+        await deleteDoc(resumeDoc.ref);
+        removed += 1;
+      }
+    }
+
+    for (const analysisDoc of analysesSnap.docs) {
+      const createdMs = Date.parse(tsToIso(analysisDoc.data().createdAt));
+      if (Number.isFinite(createdMs) && createdMs < cutoffMs) {
+        await deleteDoc(analysisDoc.ref);
+        removed += 1;
+      }
+    }
+  } catch (error) {
+    console.warn('Unable to apply automated retention sweep:', error);
+  }
+
+  return removed;
 }
 
 export async function deleteAllUserWorkspaceData(uid: string): Promise<void> {
@@ -641,7 +704,7 @@ export async function duplicateResumeRecord(
   source: ResumeRecord,
   uid: string
 ): Promise<string> {
-  const newId = `res_dup_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const newId = generateSafeId('res_dup');
   const copySuffix = ' (Copy)';
   const baseTitle = sanitizeString(
     source.title || 'Untitled CV',
@@ -667,10 +730,39 @@ export async function duplicateResumeRecord(
   }
 }
 
-export async function deleteResumeRecord(resumeId: string): Promise<void> {
+export async function deleteJobAnalysesForResume(
+  resumeId: string,
+  uid: string
+): Promise<void> {
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, 'jobAnalyses'),
+        where('ownerId', '==', uid),
+        where('resumeId', '==', resumeId)
+      )
+    );
+    if (snap.empty) return;
+    const refs = snap.docs.map((d) => d.ref);
+    for (let i = 0; i < refs.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const ref of refs.slice(i, i + 400)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    console.warn('Unable to delete linked job analyses for resume:', error);
+  }
+}
+
+export async function deleteResumeRecord(resumeId: string, uid?: string): Promise<void> {
   const path = `resumes/${resumeId}`;
   try {
     await deleteDoc(doc(db, 'resumes', resumeId));
+    if (uid) {
+      await deleteJobAnalysesForResume(resumeId, uid);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -763,7 +855,7 @@ export async function createJobAnalysisRecord(params: {
   jobDescription: string;
   result: JobMatchResult;
 }): Promise<string> {
-  const analysisId = `ja_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const analysisId = generateSafeId('ja');
   const path = `jobAnalyses/${analysisId}`;
   const safeTitle =
     sanitizeString(params.jobTitle || 'Target Role', MAX_TITLE_LENGTH) || 'Target Role';

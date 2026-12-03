@@ -22,6 +22,7 @@ export function VerifyEmailPage({
   const {
     user,
     isVerified,
+    verificationSendWarning,
     applyEmailVerificationCode,
     resendVerificationEmail,
     refreshVerificationStatus,
@@ -192,6 +193,14 @@ export function VerifyEmailPage({
                   </p>
                 </div>
               </div>
+
+              {verificationSendWarning && !statusMessage && !errorMessage && (
+                <StatusBanner
+                  tone="info"
+                  title="Verification email pending"
+                  description={verificationSendWarning}
+                />
+              )}
 
               {statusMessage && (
                 <StatusBanner tone="info" title="Verification status" description={statusMessage} />

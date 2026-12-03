@@ -6,7 +6,9 @@ export type PublicRoutePath =
   | '/signup'
   | '/forgot-password'
   | '/reset-password'
-  | '/verify-email';
+  | '/verify-email'
+  | '/privacy-policy'
+  | '/terms';
 
 export type ProtectedRoutePath =
   | '/dashboard'
@@ -28,6 +30,7 @@ export interface ParsedLocation {
   path: AnyRoutePath;
   oobCode: string | null;
   actionMode: string | null;
+  isNotFound: boolean;
 }
 
 const PROTECTED_PATH_TO_APP_ROUTE: Record<ProtectedRoutePath, AppRoute> = {
@@ -66,6 +69,8 @@ const PUBLIC_PATHS = new Set<string>([
   '/forgot-password',
   '/reset-password',
   '/verify-email',
+  '/privacy-policy',
+  '/terms',
 ]);
 
 export function isPublicRoutePath(path: string): path is PublicRoutePath {
@@ -100,7 +105,7 @@ export function appRouteToPath(
 
 export function parseCurrentLocation(): ParsedLocation {
   if (typeof window === 'undefined') {
-    return { path: '/', oobCode: null, actionMode: null };
+    return { path: '/', oobCode: null, actionMode: null, isNotFound: false };
   }
 
   const rawPathname = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -109,17 +114,17 @@ export function parseCurrentLocation(): ParsedLocation {
   const oobCode = params.get('oobCode');
 
   if (actionMode === 'resetPassword' && oobCode) {
-    return { path: '/reset-password', oobCode, actionMode };
+    return { path: '/reset-password', oobCode, actionMode, isNotFound: false };
   }
   if (actionMode === 'verifyEmail' && oobCode) {
-    return { path: '/verify-email', oobCode, actionMode };
+    return { path: '/verify-email', oobCode, actionMode, isNotFound: false };
   }
 
   if (isPublicRoutePath(rawPathname) || isProtectedRoutePath(rawPathname)) {
-    return { path: rawPathname, oobCode, actionMode };
+    return { path: rawPathname, oobCode, actionMode, isNotFound: false };
   }
 
-  return { path: '/', oobCode, actionMode };
+  return { path: '/', oobCode, actionMode, isNotFound: true };
 }
 
 export function pushRoutePath(

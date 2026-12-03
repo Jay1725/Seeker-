@@ -771,19 +771,8 @@ export function ResumeDocumentRenderer({
     );
   }
 
-  // 5. ACADEMIC CV (Education & Research prioritized, scholarly density)
+  // 5. ACADEMIC CV (Scholarly typography & appointments framing)
   if (templateId === 'academic-cv') {
-    const academicOrder: ResumeSectionKey[] = [
-      'summary',
-      'education',
-      'projects',
-      'experience',
-      'certifications',
-      'skills',
-      'volunteer',
-      'languages',
-      'references',
-    ];
     const academicLabels: Partial<Record<ResumeSectionKey, string>> = {
       summary: 'Research & Academic Profile',
       projects: 'Research, Publications & Projects',
@@ -815,7 +804,7 @@ export function ResumeDocumentRenderer({
         </header>
 
         <div>
-          {academicOrder.map((k) => renderStandardSection(k, academicLabels[k], true))}
+          {orderedSections.map((k) => renderStandardSection(k, academicLabels[k], true))}
           {renderCustomSections(true)}
         </div>
       </article>
@@ -824,18 +813,6 @@ export function ResumeDocumentRenderer({
 
   // 6. TECHNICAL RESUME (Compact header + skills matrix + projects & engineering)
   if (templateId === 'technical-resume') {
-    const techOrder: ResumeSectionKey[] = [
-      'summary',
-      'skills',
-      'experience',
-      'projects',
-      'education',
-      'certifications',
-      'languages',
-      'volunteer',
-      'references',
-    ];
-
     return (
       <article
         style={{ ...baseStyle, padding: pagePadding }}
@@ -856,7 +833,7 @@ export function ResumeDocumentRenderer({
         </header>
 
         <div>
-          {techOrder.map((k) => {
+          {orderedSections.map((k) => {
             if (k === 'skills' && isVisible('skills') && data.skills.length > 0) {
               return (
                 <section
@@ -881,17 +858,6 @@ export function ResumeDocumentRenderer({
 
   // 7. EXECUTIVE (Authoritative top band + profile callout + strategic leadership)
   if (templateId === 'executive') {
-    const execOrder: ResumeSectionKey[] = [
-      'experience',
-      'education',
-      'certifications',
-      'skills',
-      'projects',
-      'volunteer',
-      'languages',
-      'references',
-    ];
-
     return (
       <article style={baseStyle} className={`bg-white min-h-[1123px] w-full ${className}`}>
         <div className="h-2.5 w-full" style={{ backgroundColor: accent }} />
@@ -921,26 +887,28 @@ export function ResumeDocumentRenderer({
             )}
           </header>
 
-          {isVisible('summary') && data.summary && (
-            <section
-              style={{ marginTop: sectionGap }}
-              className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4"
-            >
-              <h2 style={sectionHeadingStyle} className="mb-1.5">
-                Executive Profile
-              </h2>
-              <p className="text-[#182536]">{data.summary}</p>
-            </section>
-          )}
-
           <div>
-            {execOrder.map((k) =>
-              renderStandardSection(
+            {orderedSections.map((k) => {
+              if (k === 'summary' && isVisible('summary') && data.summary) {
+                return (
+                  <section
+                    key="summary"
+                    style={{ marginTop: sectionGap }}
+                    className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4"
+                  >
+                    <h2 style={sectionHeadingStyle} className="mb-1.5">
+                      Executive Profile
+                    </h2>
+                    <p className="text-[#182536] whitespace-pre-wrap">{data.summary}</p>
+                  </section>
+                );
+              }
+              return renderStandardSection(
                 k,
                 k === 'experience' ? 'Leadership Experience' : undefined,
                 true
-              )
-            )}
+              );
+            })}
             {renderCustomSections(true)}
           </div>
         </div>
@@ -948,19 +916,7 @@ export function ResumeDocumentRenderer({
     );
   }
 
-  // 8. GRADUATE RESUME (Education & Projects forward, internships & coursework emphasized)
-  const gradOrder: ResumeSectionKey[] = [
-    'summary',
-    'education',
-    'projects',
-    'experience',
-    'skills',
-    'certifications',
-    'volunteer',
-    'languages',
-    'references',
-  ];
-
+  // 8. GRADUATE RESUME (Internships & coursework emphasized)
   return (
     <article
       style={{ ...baseStyle, padding: pagePadding }}
@@ -992,7 +948,7 @@ export function ResumeDocumentRenderer({
       </header>
 
       <div>
-        {gradOrder.map((k) =>
+        {orderedSections.map((k) =>
           renderStandardSection(
             k,
             k === 'experience' ? 'Internships & Work Experience' : undefined,

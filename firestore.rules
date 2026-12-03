@@ -124,7 +124,21 @@ service cloud.firestore {
         && isValidTemplateId(data.templateId)
         && data.status in ['draft', 'ready']
         && data.data is map
+        && data.data.keys().size() <= 20
+        && (
+          !('personal' in data.data) ||
+          (
+            data.data.personal is map &&
+            (!('photoUrl' in data.data.personal) ||
+              (data.data.personal.photoUrl is string &&
+               data.data.personal.photoUrl.size() <= 400000 &&
+               (data.data.personal.photoUrl == '' ||
+                data.data.personal.photoUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$') ||
+                data.data.personal.photoUrl.matches('^https://.*'))))
+          )
+        )
         && data.design is map
+        && data.design.keys().size() <= 15
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

@@ -22,6 +22,7 @@ import {
   pushRoutePath,
   type AnyRoutePath,
 } from './lib/router';
+import { generateSafeId } from './lib/firebase';
 import {
   appendConversationMessage,
   completeConversationRecord,
@@ -31,6 +32,7 @@ import {
   deleteJobAnalysisRecord,
   deleteResumeRecord,
   duplicateResumeRecord,
+  enforceUserDataRetention,
   generateConversationId,
   generateMessageId,
   renameResumeRecord,
@@ -75,6 +77,9 @@ import { TemplatesView } from './components/views/TemplatesView';
 import { JobMatchingView } from './components/views/JobMatchingView';
 import { AssistantView } from './components/views/AssistantView';
 import { AccountViews } from './components/views/AccountViews';
+import { NotFoundPage, PublicLegalPage } from './components/legal/PublicLegalPage';
+import { StatusBanner } from './components/ui/StatusBanner';
+import { Button } from './components/ui/Button';
 
 const DEFAULT_PREFERENCES: UserPreferences = {
   fullName: '',
@@ -120,6 +125,7 @@ export default function App() {
   const [initialLoc] = useState(() => parseCurrentLocation());
   const [urlPath, setUrlPath] = useState<AnyRoutePath>(initialLoc.path);
   const [actionOobCode, setActionOobCode] = useState<string | null>(initialLoc.oobCode);
+  const [isNotFound, setIsNotFound] = useState<boolean>(initialLoc.isNotFound);
 
   const initialWorkspace = pathToAppRoute(initialLoc.path);
   const [activeRoute, setActiveRoute] = useState<AppRoute>(initialWorkspace.route);
@@ -194,6 +200,7 @@ export default function App() {
   const lastAttachmentRef = useRef<AttachmentPayload | null>(null);
   const builderAttachmentsByMsgRef = useRef<Record<string, AttachmentPayload>>({});
   const saveTimerRef = useRef<number | null>(null);
+  const retentionAppliedKeyRef = useRef<string | null>(null);
 
   const [selectedAiModel, setSelectedAiModel] = useState<AIModelId>(readStoredAiModel);
   const [aiFallbackNotice, setAiFallbackNotice] = useState<string | null>(null);
@@ -213,87 +220,6 @@ export default function App() {
   }, []);
 
   const [firestoreError, setFirestoreError] = useState<Error | null>(null);
-
-  if (firestoreError) {
-    throw firestoreError;
-  }
-
-  const navigatePath = useCallback(
-    (nextPath: AnyRoutePath, options: { replace?: boolean } = {}) => {
-      setUrlPath(nextPath);
-      if (nextPath !== '/reset-password' && nextPath !== '/verify-email') {
-        setActionOobCode(null);
-      }
-      if (isProtectedRoutePath(nextPath)) {
-        const mapped = pathToAppRoute(nextPath);
-        setActiveRoute(mapped.route);
-        setBuilderStep(mapped.builderStep);
-      }
-      pushRoutePath(nextPath, options);
-    },
-    []
-  );
-
-  const navigateWorkspaceRoute = useCallback(
-    (route: AppRoute, step: 'chat' | 'review' = 'chat') => {
-      const nextStep = route === 'builder' ? step : 'chat';
-      setActiveRoute(route);
-      setBuilderStep(nextStep);
-      const nextPath = appRouteToPath(route, nextStep);
-      setUrlPath(nextPath);
-      pushRoutePath(nextPath);
-    },
-    []
-  );
-
-  // Sync browser back/forward navigation
-  useEffect(() => {
-    const handlePopState = () => {
-      const parsed = parseCurrentLocation();
-      setUrlPath(parsed.path);
-      setActionOobCode(parsed.oobCode);
-      if (isProtectedRoutePath(parsed.path)) {
-        const mapped = pathToAppRoute(parsed.path);
-        setActiveRoute(mapped.route);
-        setBuilderStep(mapped.builderStep);
-      }
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
-  // Enforce route guards whenever auth status or current URL path changes
-  useEffect(() => {
-    if (!authReady) return;
-
-    // Signed out user attempting to visit a protected route -> redirect to /login
-    if (!user) {
-      if (isProtectedRoutePath(urlPath)) {
-        navigatePath('/login', { replace: true });
-      }
-      return;
-    }
-
-    // Signed in but email not verified -> keep on /verify-email (unless resetting password)
-    if (!isVerified) {
-      if (urlPath !== '/verify-email' && urlPath !== '/reset-password') {
-        navigatePath('/verify-email', { replace: true });
-      }
-      return;
-    }
-
-    // Verified authenticated user on auth/landing paths -> enter workspace at /dashboard
-    // Exception: preserve /reset-password if opened via oobCode, or /verify-email if opened with oobCode
-    if (
-      urlPath === '/' ||
-      urlPath === '/login' ||
-      urlPath === '/signup' ||
-      urlPath === '/forgot-password' ||
-      (urlPath === '/verify-email' && !actionOobCode)
-    ) {
-      navigatePath('/dashboard', { replace: true });
-    }
-  }, [authReady, user, isVerified, urlPath, actionOobCode, navigatePath]);
 
   const persistResumePayload = useCallback(
     async (payload: PendingResumeSave) => {
@@ -331,7 +257,99 @@ export default function App() {
     [user]
   );
 
-  // Monitor browser online / offline events and auto-flush pending saves
+  const flushPendingSave = useCallback(async () => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (pendingSaveRef.current) {
+      await persistResumePayload(pendingSaveRef.current);
+    }
+  }, [persistResumePayload]);
+
+  const navigatePath = useCallback(
+    (nextPath: AnyRoutePath, options: { replace?: boolean } = {}) => {
+      setIsNotFound(false);
+      setUrlPath(nextPath);
+      if (nextPath !== '/reset-password' && nextPath !== '/verify-email') {
+        setActionOobCode(null);
+      }
+      if (isProtectedRoutePath(nextPath)) {
+        const mapped = pathToAppRoute(nextPath);
+        setActiveRoute(mapped.route);
+        setBuilderStep(mapped.builderStep);
+      }
+      pushRoutePath(nextPath, options);
+    },
+    []
+  );
+
+  const navigateWorkspaceRoute = useCallback(
+    (route: AppRoute, step: 'chat' | 'review' = 'chat') => {
+      void flushPendingSave();
+      setIsNotFound(false);
+      const nextStep = route === 'builder' ? step : 'chat';
+      setActiveRoute(route);
+      setBuilderStep(nextStep);
+      const nextPath = appRouteToPath(route, nextStep);
+      setUrlPath(nextPath);
+      pushRoutePath(nextPath);
+    },
+    [flushPendingSave]
+  );
+
+  // Sync browser back/forward navigation
+  useEffect(() => {
+    const handlePopState = () => {
+      const parsed = parseCurrentLocation();
+      setIsNotFound(parsed.isNotFound);
+      setUrlPath(parsed.path);
+      setActionOobCode(parsed.oobCode);
+      if (isProtectedRoutePath(parsed.path)) {
+        const mapped = pathToAppRoute(parsed.path);
+        setActiveRoute(mapped.route);
+        setBuilderStep(mapped.builderStep);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Enforce route guards whenever auth status or current URL path changes
+  useEffect(() => {
+    if (!authReady || isNotFound) return;
+    if (urlPath === '/privacy-policy' || urlPath === '/terms') return;
+
+    // Signed out user attempting to visit a protected route -> redirect to /login
+    if (!user) {
+      if (isProtectedRoutePath(urlPath)) {
+        navigatePath('/login', { replace: true });
+      }
+      return;
+    }
+
+    // Signed in but email not verified -> keep on /verify-email (unless resetting password)
+    if (!isVerified) {
+      if (urlPath !== '/verify-email' && urlPath !== '/reset-password') {
+        navigatePath('/verify-email', { replace: true });
+      }
+      return;
+    }
+
+    // Verified authenticated user on auth/landing paths -> enter workspace at /dashboard
+    // Exception: preserve /reset-password if opened via oobCode, or /verify-email if opened with oobCode
+    if (
+      urlPath === '/' ||
+      urlPath === '/login' ||
+      urlPath === '/signup' ||
+      urlPath === '/forgot-password' ||
+      (urlPath === '/verify-email' && !actionOobCode)
+    ) {
+      navigatePath('/dashboard', { replace: true });
+    }
+  }, [authReady, user, isVerified, urlPath, actionOobCode, isNotFound, navigatePath]);
+
+  // Monitor browser online / offline events, auto-flush pending saves, and warn on unsaved unload
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
@@ -345,13 +363,33 @@ export default function App() {
         setEditorSaveState('offline');
       }
     };
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges || saveTimerRef.current !== null || pendingSaveRef.current !== null) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [persistResumePayload, preferences.autosaveEnabled, hasUnsavedChanges]);
+
+  // Enforce configured 90-day / 12-month data retention policy on workspace load or setting change
+  useEffect(() => {
+    if (!authReady || !user || !isVerified) return;
+    if (preferences.dataRetentionDays === 'until_deleted') return;
+    const key = `${user.uid}:${preferences.dataRetentionDays}`;
+    if (retentionAppliedKeyRef.current === key) return;
+    retentionAppliedKeyRef.current = key;
+    void enforceUserDataRetention(user.uid, preferences.dataRetentionDays).catch(() => {
+      // Retention cleanup will retry on next workspace session
+    });
+  }, [authReady, user, isVerified, preferences.dataRetentionDays]);
 
   // Subscribe to user preferences, resumes, conversations, and job analyses ONLY when authenticated & verified
   useEffect(() => {
@@ -561,6 +599,27 @@ export default function App() {
     );
   }
 
+  if (isNotFound) {
+    return (
+      <NotFoundPage
+        isAuthenticated={Boolean(user && isVerified)}
+        onGoHome={() => navigatePath(user && isVerified ? '/dashboard' : '/')}
+      />
+    );
+  }
+
+  if (urlPath === '/privacy-policy' || urlPath === '/terms') {
+    return (
+      <PublicLegalPage
+        mode={urlPath === '/privacy-policy' ? 'privacy' : 'terms'}
+        onBackHome={() => navigatePath(user && isVerified ? '/dashboard' : '/')}
+        onNavigateOther={() =>
+          navigatePath(urlPath === '/privacy-policy' ? '/terms' : '/privacy-policy')
+        }
+      />
+    );
+  }
+
   // Handle dedicated Reset Password & Email Action Links regardless of current auth state
   if (urlPath === '/reset-password') {
     return (
@@ -621,6 +680,8 @@ export default function App() {
           setSelectedTemplateId(tplId);
           navigatePath('/signup');
         }}
+        onOpenPrivacyPolicy={() => navigatePath('/privacy-policy')}
+        onOpenTerms={() => navigatePath('/terms')}
       />
     );
   }
@@ -1076,6 +1137,7 @@ export default function App() {
   };
 
   const handleStartNewConversation = async () => {
+    await flushPendingSave();
     setCreatingNewChat(true);
     setSelectedConversationId(null);
     setActiveResumeId(null);
@@ -1090,6 +1152,7 @@ export default function App() {
   };
 
   const handleSelectConversation = (conversationId: string) => {
+    void flushPendingSave();
     setCreatingNewChat(false);
     setSelectedConversationId(conversationId);
     setHasUnsavedChanges(false);
@@ -1098,6 +1161,7 @@ export default function App() {
   };
 
   const handleStartBuilderWithPrompt = (initialPrompt: string) => {
+    void flushPendingSave();
     setCreatingNewChat(true);
     setSelectedConversationId(null);
     setActiveResumeId(null);
@@ -1127,7 +1191,7 @@ export default function App() {
     if (activeResumeId) return activeResumeId;
     const generated = activeConversationMeta
       ? `res_${activeConversationMeta.id}`
-      : `res_${Date.now()}`;
+      : generateSafeId('res');
     setActiveResumeId(generated);
     return generated;
   };
@@ -1271,6 +1335,7 @@ export default function App() {
   };
 
   const handleOpenResume = (resumeId: string) => {
+    void flushPendingSave();
     const found = resumes.find((r) => r.id === resumeId);
     if (!found) return;
     setActiveResumeId(found.id);
@@ -1290,6 +1355,12 @@ export default function App() {
 
   const handleUpdatePreferences = async (next: UserPreferences) => {
     await saveUserPreferences(user.uid, next);
+    if (next.dataRetentionDays !== 'until_deleted') {
+      retentionAppliedKeyRef.current = `${user.uid}:${next.dataRetentionDays}`;
+      void enforceUserDataRetention(user.uid, next.dataRetentionDays).catch(() => undefined);
+    } else {
+      retentionAppliedKeyRef.current = null;
+    }
   };
 
   const handleRenameResume = async (resumeId: string, newTitle: string) => {
@@ -1304,7 +1375,7 @@ export default function App() {
   };
 
   const handleDeleteResume = async (resumeId: string) => {
-    await deleteResumeRecord(resumeId);
+    await deleteResumeRecord(resumeId, user.uid);
     if (activeResumeId === resumeId) {
       if (saveTimerRef.current) {
         window.clearTimeout(saveTimerRef.current);
@@ -1994,12 +2065,32 @@ export default function App() {
       activeRoute={activeRoute}
       onNavigate={(route) => navigateWorkspaceRoute(route, 'chat')}
       onSignOut={async () => {
+        await flushPendingSave();
         navigatePath('/');
         await signOutUser();
       }}
       userName={preferences.fullName || user.displayName || ''}
       userEmail={preferences.email || user.email || ''}
     >
+      {firestoreError && (
+        <div className="mb-4">
+          <StatusBanner
+            tone="error"
+            title="Database sync issue"
+            description="Unable to sync workspace changes with cloud storage. Check your connection or reload to retry."
+            onDismiss={() => setFirestoreError(null)}
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.location.reload()}
+              >
+                Reload
+              </Button>
+            }
+          />
+        </div>
+      )}
       {renderRoute()}
     </AppShell>
   );

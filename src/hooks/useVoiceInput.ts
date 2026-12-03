@@ -177,6 +177,9 @@ async function diagnosePermissionDenial(): Promise<{
   };
 }
 
+const MAX_AUDIO_RECORDING_SECONDS = 180;
+const MAX_AUDIO_RECORDING_BYTES = 4_200_000;
+
 export function useVoiceInput(onTranscriptReady: (transcript: string) => void) {
   const speechCtor = getSpeechRecognitionCtor();
   const hasServerAudio = canRecordAudioFallback();
@@ -206,6 +209,7 @@ export function useVoiceInput(onTranscriptReady: (transcript: string) => void) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const recordedBytesRef = useRef(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -268,7 +272,22 @@ export function useVoiceInput(onTranscriptReady: (transcript: string) => void) {
     setElapsedSeconds(0);
     if (timerRef.current !== null) window.clearInterval(timerRef.current);
     timerRef.current = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
+      setElapsedSeconds((prev) => {
+        const next = prev + 1;
+        if (
+          next >= MAX_AUDIO_RECORDING_SECONDS &&
+          mediaRecorderRef.current &&
+          mediaRecorderRef.current.state !== 'inactive'
+        ) {
+          userStoppedRef.current = true;
+          try {
+            mediaRecorderRef.current.stop();
+          } catch {
+            // Ignore stop error
+          }
+        }
+        return next;
+      });
     }, 1000);
   };
 
@@ -307,6 +326,7 @@ export function useVoiceInput(onTranscriptReady: (transcript: string) => void) {
     setInterimText('');
     cancelledRef.current = false;
     audioChunksRef.current = [];
+    recordedBytesRef.current = 0;
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -351,6 +371,18 @@ export function useVoiceInput(onTranscriptReady: (transcript: string) => void) {
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) {
           audioChunksRef.current.push(ev.data);
+          recordedBytesRef.current += ev.data.size;
+          if (
+            recordedBytesRef.current >= MAX_AUDIO_RECORDING_BYTES &&
+            recorder.state !== 'inactive'
+          ) {
+            userStoppedRef.current = true;
+            try {
+              recorder.stop();
+            } catch {
+              // Ignore stop error
+            }
+          }
         }
       };
 
@@ -515,8 +547,11 @@ export function useVoiceInput(onTranscriptReady: (transcript: string) => void) {
       stopTimerAndMeter();
       recognitionRef.current = null;
 
-      if (event.error === 'service-not-allowed' && canRecordAudioFallback()) {
-        // Browser speech cloud service is disabled/blocked; fall back cleanly to MediaRecorder + server transcription
+      if (
+        (event.error === 'service-not-allowed' || event.error === 'network') &&
+        canRecordAudioFallback()
+      ) {
+        // Browser speech cloud service is disabled, blocked, or unreachable; fall back cleanly to MediaRecorder + server transcription
         void startServerAudioFallback();
         return;
       }

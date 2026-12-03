@@ -12,7 +12,7 @@ interface AccountViewsProps {
   section: 'profile' | 'settings' | 'privacy' | 'help';
   preferences: UserPreferences;
   onUpdatePreferences: (next: UserPreferences) => Promise<void>;
-  onDeleteAccount: () => Promise<void>;
+  onDeleteAccount: (currentPassword?: string) => Promise<void>;
 }
 
 export function AccountViews({
@@ -28,6 +28,8 @@ export function AccountViews({
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteModalError, setDeleteModalError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Password & Security state
@@ -276,25 +278,12 @@ export function AccountViews({
             />
           </div>
 
-          <div className="pt-5 flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-semibold text-[#172536]">Account notifications</h2>
-              <p className="mt-1 text-sm text-[#6B7280]">
-                Receive security notices and document export confirmations by email.
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={preferences.emailNotifications}
-              onChange={(e) =>
-                void handleTogglePreference({
-                  ...preferences,
-                  emailNotifications: e.target.checked,
-                })
-              }
-              aria-label="Enable email notifications"
-              className="mt-1 h-4 w-4 accent-[#142B4A] cursor-pointer"
-            />
+          <div className="pt-5 space-y-1">
+            <h2 className="text-sm font-semibold text-[#172536]">Security &amp; verification emails</h2>
+            <p className="text-sm text-[#6B7280]">
+              Essential account verification and password recovery emails are sent automatically
+              when requested. Marketing and non-essential email notifications are disabled.
+            </p>
           </div>
         </Card>
       </div>
@@ -469,7 +458,9 @@ export function AccountViews({
           <Card padding="lg" className="space-y-3">
             <h2 className="text-base font-semibold text-[#172536]">Data Retention Preference</h2>
             <p className="text-sm text-[#6B7280] leading-relaxed">
-              Choose how long Seeker should retain your saved resumes and conversation history.
+              Choose how long Seeker should retain inactive resumes, conversations, and job analyses.
+              When a 90-day or 12-month window is selected, items older than that period are removed
+              automatically when you open your workspace.
             </p>
             <div className="max-w-xs">
               <label htmlFor="retention-select" className="sr-only">
@@ -504,7 +495,11 @@ export function AccountViews({
                 variant="danger"
                 size="sm"
                 leftIcon={<Trash2 className="h-4 w-4" />}
-                onClick={() => setDeleteModalOpen(true)}
+                onClick={() => {
+                  setDeletePassword('');
+                  setDeleteModalError(null);
+                  setDeleteModalOpen(true);
+                }}
               >
                 Delete Account
               </Button>
@@ -530,14 +525,20 @@ export function AccountViews({
                 variant="danger"
                 isLoading={isDeleting}
                 onClick={async () => {
+                  setDeleteModalError(null);
+                  if (hasPasswordProvider && !deletePassword.trim()) {
+                    setDeleteModalError('Enter your current password to verify your identity.');
+                    return;
+                  }
                   setIsDeleting(true);
                   setErrorMessage(null);
                   try {
-                    await onDeleteAccount();
+                    await onDeleteAccount(hasPasswordProvider ? deletePassword : undefined);
                     setDeleteModalOpen(false);
                   } catch (error) {
-                    setDeleteModalOpen(false);
-                    setErrorMessage(formatAuthError(error));
+                    const msg = formatAuthError(error);
+                    setDeleteModalError(msg);
+                    setErrorMessage(msg);
                   } finally {
                     setIsDeleting(false);
                   }
@@ -548,9 +549,42 @@ export function AccountViews({
             </>
           }
         >
-          <p className="text-sm text-[#6B7280]">
-            This action cannot be undone.
-          </p>
+          <div className="space-y-3">
+            <p className="text-sm text-[#6B7280]">
+              This action cannot be undone. To protect your data, we verify your identity before
+              removing any saved documents or closing your account.
+            </p>
+            {deleteModalError && (
+              <StatusBanner
+                tone="error"
+                title="Verification required"
+                description={deleteModalError}
+              />
+            )}
+            {hasPasswordProvider ? (
+              <div>
+                <label
+                  htmlFor="delete-confirm-password"
+                  className="block text-xs font-medium text-[#4B5869] mb-1"
+                >
+                  Current password
+                </label>
+                <input
+                  id="delete-confirm-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Enter your password to confirm"
+                  className="w-full min-h-[40px] rounded-lg border border-[#E3E8EF] bg-white px-3 text-sm text-[#172536] focus:border-[#B91C1C] focus:outline-none focus:ring-2 focus:ring-[#B91C1C]/15"
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-[#4B5869] rounded-lg border border-[#E3E8EF] bg-[#F8FAFC] p-3">
+                You will be prompted to confirm your Google sign-in before deletion proceeds.
+              </p>
+            )}
+          </div>
         </Modal>
       </div>
     );

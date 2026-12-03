@@ -392,12 +392,25 @@ export function InformationReviewView({
           </div>
           <div>
             <label className="block text-xs font-medium text-[#6B7280]">
-              LinkedIn or Portfolio URL
+              LinkedIn URL
             </label>
             <input
               type="text"
-              value={resumeData.personal.linkedin || resumeData.personal.website}
+              value={resumeData.personal.linkedin}
               onChange={(e) => updatePersonal('linkedin', e.target.value)}
+              placeholder="linkedin.com/in/your-name"
+              className={`mt-1 w-full min-h-[40px] ${INPUT_CLASS}`}
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#6B7280]">
+              Portfolio / Website URL
+            </label>
+            <input
+              type="text"
+              value={resumeData.personal.website}
+              onChange={(e) => updatePersonal('website', e.target.value)}
+              placeholder="yourportfolio.com"
               className={`mt-1 w-full min-h-[40px] ${INPUT_CLASS}`}
             />
           </div>
